@@ -31,6 +31,15 @@ The app reads Synapse's local `products_192_mw*.log` files in read-only mode. Sy
 
 ## Download and install
 
+### Setup EXE (recommended)
+
+1. Download [RazerViperBatteryTray-Setup-v1.0.1.exe](https://github.com/shirokuronoir/razer-viper-battery-tray/releases/download/v1.0.1/RazerViperBatteryTray-Setup-v1.0.1.exe).
+2. Run the setup and follow the on-screen instructions.
+
+The installer supports English and Japanese, installs per user without administrator privileges, and enables start-at-login by default.
+
+### ZIP / PowerShell
+
 1. Download the latest ZIP from [GitHub Releases](https://github.com/shirokuronoir/razer-viper-battery-tray/releases/latest).
 2. Extract the ZIP.
 3. Right-click `Install.ps1` and run it with PowerShell, or use:
@@ -41,7 +50,7 @@ powershell -ExecutionPolicy Bypass -File .\Install.ps1
 
 The app is installed to `%LOCALAPPDATA%\Programs\RazerViperBatteryTray` and registered for the current user's Windows startup.
 
-This release is not code-signed. Windows SmartScreen may show a warning for the downloaded executable or script.
+This release is not code-signed. Windows SmartScreen may show a warning for the downloaded installer, executable, or script.
 
 ## Language
 
@@ -49,7 +58,9 @@ The first launch follows the Windows UI language: Japanese on Japanese Windows, 
 
 ## Uninstall
 
-Run the included script:
+For the Setup EXE version, open Windows Settings, go to **Apps > Installed apps**, and uninstall **Razer Viper V3 Pro Battery Tray**.
+
+For the ZIP version, run the included script:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Uninstall.ps1
@@ -62,6 +73,12 @@ pwsh -File .\scripts\build.ps1
 ```
 
 Output: `dist\RazerViperBatteryTray.exe`
+
+To build both the Setup EXE and ZIP release packages, install Inno Setup 6 and run:
+
+```powershell
+pwsh -File .\scripts\package.ps1 -Version 1.0.1
+```
 
 ## Local device test
 
