@@ -31,6 +31,15 @@ Synapseがローカルに保存する`products_192_mw*.log`を読み取り専用
 
 ## ダウンロードとインストール
 
+### セットアップEXE（推奨）
+
+1. [RazerViperBatteryTray-Setup-v1.0.1.exe](https://github.com/shirokuronoir/razer-viper-battery-tray/releases/download/v1.0.1/RazerViperBatteryTray-Setup-v1.0.1.exe)をダウンロードします。
+2. セットアップを実行し、画面の案内に従います。
+
+インストーラーは日本語・英語に対応し、管理者権限なしでユーザーごとにインストールします。Windowsログオン時の自動起動は標準で有効です。
+
+### ZIP／PowerShell
+
 1. [GitHub Releases](https://github.com/shirokuronoir/razer-viper-battery-tray/releases/latest)から最新ZIPをダウンロードします。
 2. ZIPを展開します。
 3. `Install.ps1`をPowerShellで実行するか、次のコマンドを使用します。
@@ -41,7 +50,7 @@ powershell -ExecutionPolicy Bypass -File .\Install.ps1
 
 `%LOCALAPPDATA%\Programs\RazerViperBatteryTray`へインストールし、現在のユーザーのWindowsスタートアップへ登録します。
 
-本リリースはコード署名されていません。ダウンロードしたEXEまたはスクリプトに対してWindows SmartScreenの警告が表示される場合があります。
+本リリースはコード署名されていません。ダウンロードしたインストーラー、EXEまたはスクリプトに対してWindows SmartScreenの警告が表示される場合があります。
 
 ## 言語切り替え
 
@@ -49,7 +58,9 @@ powershell -ExecutionPolicy Bypass -File .\Install.ps1
 
 ## アンインストール
 
-同梱スクリプトを実行します。
+セットアップEXE版は、Windowsの「設定」から「アプリ」→「インストールされているアプリ」を開き、「Razer Viper V3 Pro Battery Tray」をアンインストールします。
+
+ZIP版は同梱スクリプトを実行します。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Uninstall.ps1
@@ -62,6 +73,12 @@ pwsh -File .\scripts\build.ps1
 ```
 
 出力: `dist\RazerViperBatteryTray.exe`
+
+セットアップEXEとZIPをまとめて作成するには、Inno Setup 6をインストールして次を実行します。
+
+```powershell
+pwsh -File .\scripts\package.ps1 -Version 1.0.1
+```
 
 ## 実機テスト
 

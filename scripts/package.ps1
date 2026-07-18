@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = '1.0.0'
+    [string]$Version = '1.0.1'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,13 +33,25 @@ if (Test-Path -LiteralPath $zip) {
     Remove-Item -LiteralPath $zip -Force
 }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
-$hash = Get-FileHash -Algorithm SHA256 -LiteralPath $zip
-Set-Content -LiteralPath $checksums -Value ($hash.Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($zip)) -Encoding ascii
+$installerResult = & (Join-Path $PSScriptRoot 'build-installer.ps1') -Version $Version -SkipAppBuild | Out-String
+$installer = Join-Path $appRoot ('dist\installer\RazerViperBatteryTray-Setup-v' + $Version + '.exe')
+if (-not (Test-Path -LiteralPath $installer)) {
+    throw "Installer not found after build: $installer`n$installerResult"
+}
+
+$zipHash = Get-FileHash -Algorithm SHA256 -LiteralPath $zip
+$installerHash = Get-FileHash -Algorithm SHA256 -LiteralPath $installer
+$checksumLines = @(
+    ($installerHash.Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($installer)),
+    ($zipHash.Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($zip))
+)
+Set-Content -LiteralPath $checksums -Value $checksumLines -Encoding ascii
 
 [pscustomobject]@{
     Version = $Version
+    Installer = $installer
+    InstallerSha256 = $installerHash.Hash.ToLowerInvariant()
     Archive = $zip
-    Sha256 = $hash.Hash.ToLowerInvariant()
-    Size = (Get-Item -LiteralPath $zip).Length
+    ArchiveSha256 = $zipHash.Hash.ToLowerInvariant()
+    Checksums = $checksums
 } | Format-List
-

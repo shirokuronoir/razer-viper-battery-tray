@@ -9,9 +9,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Install Inno Setup
         shell: pwsh
-        run: ./scripts/build.ps1
+        run: choco install innosetup --yes --no-progress
+      - name: Build release packages
+        shell: pwsh
+        run: ./scripts/package.ps1 -Version 1.0.1
       - name: Parser and color self-test
         shell: pwsh
         run: |
@@ -20,4 +23,11 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Self-test failed: $($process.ExitCode)" }
           $result = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
           if (-not $result.passed) { throw 'Self-test result was false.' }
-
+      - name: Upload release packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: RazerViperBatteryTray-v1.0.1
+          path: |
+            dist/installer/RazerViperBatteryTray-Setup-v1.0.1.exe
+            dist/release/RazerViperBatteryTray-v1.0.1-win-anycpu.zip
+            dist/release/SHA256SUMS.txt
