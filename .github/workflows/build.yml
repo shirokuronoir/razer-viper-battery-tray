@@ -1,0 +1,23 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - name: Parser and color self-test
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'self-test.json'
+          $process = Start-Process -FilePath './dist/RazerViperBatteryTray.exe' -ArgumentList @('--self-test', $output) -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Self-test failed: $($process.ExitCode)" }
+          $result = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
+          if (-not $result.passed) { throw 'Self-test result was false.' }
+
