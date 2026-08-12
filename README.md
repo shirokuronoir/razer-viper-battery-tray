@@ -10,13 +10,14 @@ A lightweight Windows tray app that displays the battery level of a Razer Viper 
 
 ## Features
 
-- Large 3×5 dot-matrix battery digits in the Windows notification area
+- Large 3×5 dot-matrix battery digits with a transparent background in the Windows notification area
 - Green: 50–100%
 - Yellow: 20–49%
 - Red: 0–19%
 - Blue: charging
 - Gray: no battery reading is available yet
 - Windows PnP device detection, independent from the Synapse charging state
+- Automatic refresh every 10 minutes (starts the installed Synapse app hidden when a fresh reading is needed)
 - Japanese and English UI with automatic OS-language detection and a manual language selector
 - Optional start-at-login registration
 - No HID commands or device writes
@@ -27,7 +28,7 @@ A lightweight Windows tray app that displays the battery level of a Razer Viper 
 - Razer Synapse 4
 - Razer Viper V3 Pro
 
-The app reads Synapse's local `products_192_mw*.log` files in read-only mode. Synapse must recognize the mouse for new battery readings to appear. The last valid value remains visible while the mouse sleeps.
+The app reads Synapse's local `products_192_mw*.log` files in read-only mode. If the connected mouse only has a stale reading and Synapse is stopped, the app starts the installed Synapse app hidden and checks again after 30 seconds. The last valid value remains visible while the mouse sleeps.
 
 ## Download and install
 
@@ -93,6 +94,7 @@ The full test expects a Viper V3 Pro and Synapse logs on the local machine.
 - Reads only local Razer Synapse product logs and Windows PnP device metadata.
 - Does not transmit telemetry.
 - Does not send HID commands or modify Razer Synapse.
+- Starts the installed Razer Synapse app hidden only when needed for a fresh reading. It does not change the Windows startup setting.
 - Stores the last reading and error log under `%LOCALAPPDATA%\RazerViperBatteryTray`.
 
 ## Disclaimer

@@ -23,6 +23,7 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Self-test failed: $($process.ExitCode)" }
           $result = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
           if (-not $result.passed) { throw 'Self-test result was false.' }
+          if ($result.refreshIntervalMinutes -ne 10) { throw "Unexpected refresh interval: $($result.refreshIntervalMinutes)" }
       - name: Upload release packages
         uses: actions/upload-artifact@v4
         with:

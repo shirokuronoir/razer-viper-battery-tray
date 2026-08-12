@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -36,7 +37,10 @@ namespace RazerViperBatteryTray
             if (TryGetCommandPath(args, "--self-test", out outputPath))
             {
                 bool passed = BatteryReader.RunSelfTest() && TrayIconFactory.RunColorSelfTest();
-                FileOutput.Write(outputPath, "{\"passed\":" + (passed ? "true" : "false") + "}");
+                FileOutput.Write(
+                    outputPath,
+                    "{\"passed\":" + (passed ? "true" : "false") +
+                    ",\"refreshIntervalMinutes\":" + AppConfiguration.RefreshIntervalMinutes.ToString(CultureInfo.InvariantCulture) + "}");
                 Environment.ExitCode = passed ? 0 : 1;
                 return;
             }
@@ -93,12 +97,20 @@ namespace RazerViperBatteryTray
         }
     }
 
+    internal static class AppConfiguration
+    {
+        internal const int RefreshIntervalMinutes = 10;
+        internal const int RefreshIntervalMilliseconds = RefreshIntervalMinutes * 60 * 1000;
+        internal const int SynapseStartupRetryMilliseconds = 30 * 1000;
+    }
+
     internal sealed class TrayApplicationContext : ApplicationContext
     {
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "RazerViperBatteryTray";
         private readonly NotifyIcon notifyIcon;
         private readonly System.Windows.Forms.Timer timer;
+        private readonly System.Windows.Forms.Timer synapseStartupRetryTimer;
         private readonly ToolStripMenuItem readingItem;
         private readonly ToolStripMenuItem updatedItem;
         private readonly ToolStripMenuItem startupItem;
@@ -127,7 +139,7 @@ namespace RazerViperBatteryTray
 
             refreshItem = new ToolStripMenuItem();
             refreshItem.Image = MenuImages.Create(MenuGlyph.Refresh, Color.FromArgb(0, 180, 120));
-            refreshItem.Click += delegate { RefreshReading(true); };
+            refreshItem.Click += delegate { RefreshReading(true, true); };
 
             startupItem = new ToolStripMenuItem();
             startupItem.Image = MenuImages.Create(MenuGlyph.Power, Color.FromArgb(30, 150, 230));
@@ -163,17 +175,25 @@ namespace RazerViperBatteryTray
             currentIcon = TrayIconFactory.Create(null, false, true);
             notifyIcon.Icon = currentIcon;
             notifyIcon.Visible = true;
-            notifyIcon.DoubleClick += delegate { RefreshReading(true); };
+            notifyIcon.DoubleClick += delegate { RefreshReading(true, true); };
 
             timer = new System.Windows.Forms.Timer();
-            timer.Interval = 30000;
-            timer.Tick += delegate { RefreshReading(false); };
+            timer.Interval = AppConfiguration.RefreshIntervalMilliseconds;
+            timer.Tick += delegate { RefreshReading(false, true); };
             timer.Start();
 
-            RefreshReading(false);
+            synapseStartupRetryTimer = new System.Windows.Forms.Timer();
+            synapseStartupRetryTimer.Interval = AppConfiguration.SynapseStartupRetryMilliseconds;
+            synapseStartupRetryTimer.Tick += delegate
+            {
+                synapseStartupRetryTimer.Stop();
+                RefreshReading(false, false);
+            };
+
+            RefreshReading(false, true);
         }
 
-        private void RefreshReading(bool showBalloon)
+        private void RefreshReading(bool showBalloon, bool allowSynapseStartupRetry)
         {
             try
             {
@@ -181,6 +201,19 @@ namespace RazerViperBatteryTray
                 bool stale = reading.Found && reading.Timestamp.HasValue &&
                     DateTime.Now.Subtract(reading.Timestamp.Value).TotalMinutes >= 15;
                 bool disconnected = reading.DevicePresent.HasValue && !reading.DevicePresent.Value;
+                bool needsSynapse = reading.DevicePresent == true && (!reading.Found || stale);
+                bool synapseRunning = SynapseLauncher.IsRunning();
+                bool synapseStarting = false;
+                if (needsSynapse && !synapseRunning)
+                {
+                    synapseStarting = SynapseLauncher.TryStart();
+                    synapseRunning = synapseStarting;
+                }
+                if (allowSynapseStartupRetry && needsSynapse && synapseRunning)
+                {
+                    synapseStartupRetryTimer.Stop();
+                    synapseStartupRetryTimer.Start();
+                }
 
                 Icon nextIcon = TrayIconFactory.Create(reading.Found ? (int?)reading.Level : null, reading.IsCharging, !reading.Found);
                 notifyIcon.Icon = nextIcon;
@@ -194,14 +227,16 @@ namespace RazerViperBatteryTray
                 if (!reading.Found)
                 {
                     readingItem.Text = L("バッテリー: 未取得", "Battery: unavailable");
-                    updatedItem.Text = L("Razer Synapseの認識待ち", "Waiting for Razer Synapse");
+                    updatedItem.Text = synapseStarting ? L("Razer Synapseを起動中", "Starting Razer Synapse") :
+                        needsSynapse && !synapseRunning ? L("Razer Synapseが停止中", "Razer Synapse is not running") :
+                        L("Razer Synapseの認識待ち", "Waiting for Razer Synapse");
                     notifyIcon.Text = L("Viper V3 Pro: 未取得", "Viper V3 Pro: unavailable");
                 }
                 else
                 {
                     string state = disconnected ? L("未接続", "Disconnected") : reading.IsCharging ? L("充電中", "Charging") :
-                        stale && reading.DevicePresent == true ? L("接続中・更新待ち", "Connected / waiting for update") :
-                        stale ? L("更新待ち", "Waiting for update") :
+                        synapseStarting ? L("Synapse起動中", "Starting Synapse") :
+                        stale && !synapseRunning ? L("Synapse停止", "Synapse stopped") :
                         reading.DevicePresent == true ? L("接続中", "Connected") : L("使用中", "In use");
                     readingItem.Text = string.Format(CultureInfo.InvariantCulture, L("バッテリー: {0}%（{1}）", "Battery: {0}% ({1})"), reading.Level, state);
                     string timeText = reading.Timestamp.HasValue ? reading.Timestamp.Value.ToString("MM/dd HH:mm:ss", GetDisplayCulture()) : L("不明", "Unknown");
@@ -259,7 +294,7 @@ namespace RazerViperBatteryTray
             languageCode = value == "ja" ? "ja" : "en";
             LanguageSettings.Save(languageCode);
             ApplyLanguage();
-            RefreshReading(false);
+            RefreshReading(false, true);
         }
 
         private string L(string japanese, string english)
@@ -305,6 +340,7 @@ namespace RazerViperBatteryTray
         private void ExitApplication()
         {
             timer.Stop();
+            synapseStartupRetryTimer.Stop();
             notifyIcon.Visible = false;
             ExitThread();
         }
@@ -312,6 +348,7 @@ namespace RazerViperBatteryTray
         protected override void ExitThreadCore()
         {
             timer.Dispose();
+            synapseStartupRetryTimer.Dispose();
             notifyIcon.Visible = false;
             notifyIcon.Dispose();
             if (currentIcon != null)
@@ -320,6 +357,84 @@ namespace RazerViperBatteryTray
                 currentIcon = null;
             }
             base.ExitThreadCore();
+        }
+    }
+
+    internal static class SynapseLauncher
+    {
+        private const string Arguments = "--url-params=apps=synapse --launch-force-hidden=synapse --autoStart=1";
+
+        internal static bool IsRunning()
+        {
+            Process[] processes = null;
+            try
+            {
+                processes = Process.GetProcessesByName("RazerAppEngine");
+                return processes.Length > 0;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (processes != null)
+                {
+                    foreach (Process process in processes)
+                    {
+                        process.Dispose();
+                    }
+                }
+            }
+        }
+
+        internal static bool TryStart()
+        {
+            string executable = FindExecutable();
+            if (string.IsNullOrEmpty(executable))
+            {
+                return false;
+            }
+
+            try
+            {
+                ProcessStartInfo startInfo = new ProcessStartInfo
+                {
+                    FileName = executable,
+                    Arguments = Arguments,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                using (Process process = Process.Start(startInfo))
+                {
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                FileOutput.LogError(ex);
+                return false;
+            }
+        }
+
+        private static string FindExecutable()
+        {
+            string[] programFileRoots =
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetEnvironmentVariable("ProgramW6432"),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+            };
+            foreach (string root in programFileRoots.Where(delegate(string path) { return !string.IsNullOrWhiteSpace(path); }).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                string candidate = Path.Combine(root, "Razer", "RazerAppEngine", "RazerAppEngine.exe");
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            return null;
         }
     }
 
@@ -700,14 +815,6 @@ namespace RazerViperBatteryTray
                 graphics.Clear(Color.Transparent);
 
                 Color accent = GetAccent(level, charging, unavailable);
-                using (GraphicsPath body = RoundedRectangle(new RectangleF(2, 2, 60, 60), 11))
-                using (SolidBrush background = new SolidBrush(Color.FromArgb(250, 22, 25, 30)))
-                using (Pen outline = new Pen(Color.FromArgb(220, 55, 60, 68), 1.5f))
-                {
-                    graphics.FillPath(background, body);
-                    graphics.DrawPath(outline, body);
-                }
-
                 string text = level.HasValue ? level.Value.ToString(CultureInfo.InvariantCulture) : "?";
                 DrawDotNumber(graphics, text, accent);
 
@@ -749,11 +856,38 @@ namespace RazerViperBatteryTray
 
         internal static bool RunColorSelfTest()
         {
-            return GetAccent(90, false, true) == Color.FromArgb(0, 190, 115) &&
+            bool colorsAreCorrect = GetAccent(90, false, true) == Color.FromArgb(0, 190, 115) &&
                 GetAccent(40, false, false) == Color.FromArgb(245, 160, 25) &&
                 GetAccent(10, false, false) == Color.FromArgb(235, 65, 70) &&
                 GetAccent(90, true, false) == Color.FromArgb(0, 190, 235) &&
                 GetAccent(null, false, false) == Color.FromArgb(145, 150, 160);
+            if (!colorsAreCorrect)
+            {
+                return false;
+            }
+
+            using (Icon icon = Create(88, false, false))
+            using (Bitmap bitmap = icon.ToBitmap())
+            {
+                int transparentPixels = 0;
+                int opaqueDarkPixels = 0;
+                for (int y = 0; y < bitmap.Height; y++)
+                {
+                    for (int x = 0; x < bitmap.Width; x++)
+                    {
+                        Color pixel = bitmap.GetPixel(x, y);
+                        if (pixel.A == 0)
+                        {
+                            transparentPixels++;
+                        }
+                        if (pixel.A >= 200 && pixel.R < 80 && pixel.G < 80 && pixel.B < 80)
+                        {
+                            opaqueDarkPixels++;
+                        }
+                    }
+                }
+                return transparentPixels > (bitmap.Width * bitmap.Height / 2) && opaqueDarkPixels == 0;
+            }
         }
 
         private static void DrawDotNumber(Graphics graphics, string text, Color accent)
@@ -826,17 +960,6 @@ namespace RazerViperBatteryTray
             return "111001011000010";
         }
 
-        private static GraphicsPath RoundedRectangle(RectangleF rectangle, float radius)
-        {
-            float diameter = radius * 2;
-            GraphicsPath path = new GraphicsPath();
-            path.AddArc(rectangle.X, rectangle.Y, diameter, diameter, 180, 90);
-            path.AddArc(rectangle.Right - diameter, rectangle.Y, diameter, diameter, 270, 90);
-            path.AddArc(rectangle.Right - diameter, rectangle.Bottom - diameter, diameter, diameter, 0, 90);
-            path.AddArc(rectangle.X, rectangle.Bottom - diameter, diameter, diameter, 90, 90);
-            path.CloseFigure();
-            return path;
-        }
     }
 
     internal enum MenuGlyph
