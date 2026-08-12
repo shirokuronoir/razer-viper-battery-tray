@@ -30,6 +30,9 @@ try {
     if (-not $selfTestResult.passed) {
         throw 'Parser self-test did not pass.'
     }
+    if ($selfTestResult.refreshIntervalMinutes -ne 10) {
+        throw "Unexpected refresh interval: $($selfTestResult.refreshIntervalMinutes) minutes."
+    }
     if (-not $probeResult.found -or $probeResult.level -lt 0 -or $probeResult.level -gt 100) {
         throw 'No valid Razer Viper V3 Pro battery reading was found.'
     }
@@ -39,6 +42,7 @@ try {
 
     [pscustomobject]@{
         SelfTest = 'PASS'
+        RefreshIntervalMinutes = [int]$selfTestResult.refreshIntervalMinutes
         Device = $probeResult.device
         Level = [int]$probeResult.level
         Status = $probeResult.status
